@@ -1,0 +1,10 @@
+# 改行は LF にそろえる（Windows で CRLF のまま編集・保存しても、コミットされるのは LF）
+* text=auto eol=lf
+
+# バイナリ（改行を変換しない）
+*.png binary
+*.zip binary
+*.wasm binary
+
+# Pyodide は配布物のまま置く（変換しない。Service Worker のキャッシュの一覧のハッシュにも使う）
+pyodide/** -text

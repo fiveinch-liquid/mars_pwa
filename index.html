@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>マルスシミュレーター</title>
+<meta name="description" content="JR の普通乗車券の運賃計算と、マルス券（85mm／120mm・経由印字・接続駅符号）の発券判定のシミュレーター（非公式）">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>マルスシミュレーター <span id="app-version" class="app-version" title="版"></span></h1>
+  <div id="boot" class="boot" role="status">準備中…</div>
+  <div class="top-actions">
+    <button type="button" id="open-settings" title="保存した設定（JSON）を読み出して計算する（Ctrl+O）">設定を開く…</button>
+    <button type="button" id="save-settings" title="いまの設定を JSON ファイルに保存する（Ctrl+S）">設定を保存</button>
+    <input type="file" id="settings-file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="pane input-pane" aria-label="入力">
+    <fieldset class="box">
+      <legend>発駅・着駅</legend>
+      <div class="station-row">
+        <label for="dep" class="station-label">発駅</label>
+        <input id="dep" class="station-input" autocomplete="off" spellcheck="false" placeholder="駅名・かな・ローマ字" data-field="departure">
+        <label class="single"><input type="checkbox" id="dep-single"> 単駅</label>
+      </div>
+      <div class="swap-row"><button type="button" id="swap" title="発駅と着駅・単駅指定・経由を逆にする（F4）">⇅ 発着入替</button></div>
+      <div class="station-row">
+        <label for="arr" class="station-label">着駅</label>
+        <input id="arr" class="station-input" autocomplete="off" spellcheck="false" placeholder="駅名・かな・ローマ字" data-field="arrival">
+        <label class="single"><input type="checkbox" id="arr-single"> 単駅</label>
+      </div>
+    </fieldset>
+
+    <fieldset class="box">
+      <legend>旅客・割引</legend>
+      <div class="passenger-buttons">
+        <button type="button" id="child" class="toggle" aria-pressed="false" title="小児運賃（券面に「小」）">小児</button>
+        <button type="button" id="student" class="toggle" aria-pressed="false" title="学生割引（2割引。片道100kmを超える区間）">学割</button>
+        <button type="button" id="disability" class="toggle" aria-pressed="false" title="身体・知的・精神障害者割引">障害者割引…</button>
+      </div>
+      <div id="passenger-label" class="passenger-label">旅客: 大人1人</div>
+    </fieldset>
+
+    <div class="route-head">
+      <span>経由（路線だけでもよい。接続駅は省略すると補完します）</span>
+      <label class="no-correction" title="入力どおりの経路で計算する（経路特定区間・70条の太線区間の経路に置き換えない）（F9）"><input type="checkbox" id="no-correction"> 補正禁止</label>
+    </div>
+    <div class="route-wrap">
+      <table class="route" id="route">
+        <thead><tr><th class="no">No</th><th>路線</th><th>接続駅</th><th class="ops"><span class="sr-only">操作</span></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="row-actions">
+      <button type="button" id="add-row" title="行を下に足す">＋ 行</button>
+      <button type="button" id="insert-row" title="選んでいる行の位置に空の行を入れる（F7）">行挿入</button>
+      <button type="button" id="remove-row" title="選んでいる行を消す（F8）">行削除</button>
+      <button type="button" id="clear-route" title="経由をすべて消す（F3）">経由消</button>
+    </div>
+
+    <div class="main-actions">
+      <button type="button" id="calc" class="primary" title="経由を補完して運賃を計算する（Ctrl+Enter）">計算開始</button>
+      <button type="button" id="cheapest" title="大都市近郊区間内の最安経路を入れて計算する（発着駅が同じ近郊区間のとき）（F5）">最安</button>
+      <button type="button" id="clear-all" title="発駅・着駅・経由・旅客・割引・補正禁止と計算結果を消す">全クリア</button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="pane result-pane" aria-label="計算結果">
+    <div id="stale" class="stale" hidden>入力が変更されています。計算し直してください。</div>
+    <div id="ticket" class="ticket"></div>
+    <div id="caption" class="caption"></div>
+    <div class="result-buttons">
+      <button type="button" id="suburban" hidden title="大都市近郊区間内相互発着で、より安い経路の乗車券でも乗れる場合に、その経路で計算し直す">最安経路（大都市近郊区間）で再計算</button>
+    </div>
+    <div id="checks" class="checks" aria-label="判定の一覧"></div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-text" aria-selected="true" aria-controls="panel-text">計算結果</button>
+      <button type="button" role="tab" id="tab-memo" aria-selected="false" aria-controls="panel-memo">窓口入力メモ</button>
+    </div>
+    <div id="panel-text" class="tab-panel" role="tabpanel">
+      <pre id="result-text" class="result-text"></pre>
+      <div class="panel-buttons">
+        <button type="button" id="copy-text">クリップボードへコピー</button>
+        <button type="button" id="show-json">JSON を表示</button>
+      </div>
+    </div>
+    <div id="panel-memo" class="tab-panel" role="tabpanel" hidden>
+      <div id="memo-head" class="memo-head"></div>
+      <div id="memo-status" class="memo-status"></div>
+      <div id="memo-parts"></div>
+      <h3 class="memo-title">■ 経路の行（接続駅の（ ）は入力しなくてよい）</h3>
+      <table class="memo-rows" id="memo-rows"><thead><tr><th>種類</th><th>経由線</th><th>カナ</th><th>接続駅</th></tr></thead><tbody></tbody></table>
+      <div class="panel-buttons"><button type="button" id="copy-memo">メモ全体をコピー</button></div>
+    </div>
+  </section>
+</main>
+
+<ul id="candidates" class="candidates" role="listbox" hidden></ul>
+
+<dialog id="query-dialog" class="dialog">
+  <form method="dialog">
+    <h2 id="query-title">選択してください</h2>
+    <p id="query-detail" class="detail"></p>
+    <p id="query-preview" class="preview"></p>
+    <ol id="query-list" class="choice-list"></ol>
+    <div class="dialog-buttons"><button value="cancel">取り消す</button></div>
+  </form>
+</dialog>
+
+<dialog id="disability-dialog" class="dialog">
+  <form method="dialog">
+    <h2>障害者割引</h2>
+    <fieldset><legend>種別</legend>
+      <label><input type="radio" name="kind" value="shin" checked> 身体障害者</label>
+      <label><input type="radio" name="kind" value="chi"> 知的障害者</label>
+      <label><input type="radio" name="kind" value="sei"> 精神障害者</label>
+    </fieldset>
+    <fieldset><legend>乗り方</legend>
+      <label><input type="radio" name="mode" value="single" checked> 単独</label>
+      <label><input type="radio" name="mode" value="with_carer"> 介護者付本人</label>
+      <label><input type="radio" name="mode" value="carer"> 介護者</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <button value="clear">割引しない</button>
+      <button value="cancel">取り消す</button>
+      <button value="set" class="primary">決定</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="json-dialog" class="dialog wide">
+  <form method="dialog">
+    <h2>計算結果（JSON）</h2>
+    <pre id="json-text" class="json-text"></pre>
+    <div class="dialog-buttons">
+      <button type="button" id="copy-json">コピー</button>
+      <button type="button" id="download-json">ファイルに保存</button>
+      <button value="close" class="primary">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="update" class="update" hidden><span id="update-text">新しい版があります。</span><button type="button" id="update-button">更新する</button></div>
+
+<footer class="foot">
+  <p>非公式のシミュレーターです。運賃・発券の可否・券面には推定が含まれます（判定の一覧の「判定に確信がない点」）。実際の発売は駅でご確認ください。</p>
+  <p>運賃計算は MARS for Web（https://mars4web.vercel.app/）のロジックの再実装、マルス券の判定は kiha54500 氏「マルス券の接続駅の磁気符号」と「JRの切符収集情報ライブラリー」の調査にもとづきます。Python の実行に Pyodide（MPL-2.0）を使っています。</p>
+  <p>ソースコード: <a href="https://github.com/fiveinch-liquid/mars_pwa" rel="noopener">github.com/fiveinch-liquid/mars_pwa</a>（GNU GPL v3.0）</p>
+  <p id="build-info" class="build-info"></p>
+</footer>
+<pre id="selftest" class="selftest" hidden></pre>
+</body>
+</html>

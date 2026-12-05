@@ -1,0 +1,7 @@
+{
+ "version": "v1.00",
+ "build": "fd282e7ba18d",
+ "pyodide": "314.0.8",
+ "marsappFiles": 76,
+ "marsappZipBytes": 422388
+}

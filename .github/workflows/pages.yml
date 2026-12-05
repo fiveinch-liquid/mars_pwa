@@ -1,0 +1,57 @@
+# タグ（v1.00 など）を push したときだけ GitHub Pages に公開する。
+# main に push しただけでは公開しないので、利用者の端末に「新しい版があります」と出るのは新しいタグを出したとき。
+# build.json の版（version）とタグ名が同じでないと公開しない。
+#
+# 初めに一度だけ GitHub の設定で:
+#   1. Settings → Pages → Build and deployment → Source を「GitHub Actions」にする
+#   2. Settings → Environments → github-pages → Deployment branches and tags に、Tag の「v*」を足す
+#      （足さないと「Tag "v1.00" is not allowed to deploy to github-pages」で止まる）
+name: Pages（タグで公開）
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 版がタグ名と同じか確かめる
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import json, sys
+          version = json.load(open('build.json', encoding='utf-8')).get('version')
+          if version != sys.argv[1]:
+              sys.exit(f'build.json の版 {version!r} がタグ {sys.argv[1]!r} と違います')
+          print('version:', version)
+          PY
+
+      - name: 公開するファイルを集める
+        run: |
+          mkdir -p _site
+          git ls-files -z | grep -zv '^\.github/' | xargs -0 cp --parents -t _site
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
