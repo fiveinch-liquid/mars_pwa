@@ -4,8 +4,8 @@
 // サイトの公開はタグ（v1.00 など）を push したときだけなので、新しい版が出るのは新しいタグを出したとき。
 
 // BUILD-START（ビルドで書き換える。手で直さない）
-const VERSION = 'v1.00';
-const BUILD = 'fd282e7ba18d';
+const VERSION = 'v1.01';
+const BUILD = '4f44c993242c';
 const PRECACHE = [
   './',
   './index.html',
