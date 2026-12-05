@@ -34,7 +34,9 @@ const PREFIX = 'mars-pwa-';
 const CACHE = `${PREFIX}${VERSION}-${BUILD}`;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)));
+  // ブラウザの HTTP キャッシュを使わずに取る（配信側は数分キャッシュさせるので、前の版を入れてしまわないように）
+  const requests = PRECACHE.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(requests)));
 });
 
 self.addEventListener('activate', (event) => {
